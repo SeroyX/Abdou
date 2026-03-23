@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your Cart - NEXUS</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="./css/style.css">
+    <style>
+        .cart-layout {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 2rem;
+            margin-top: 2rem;
+        }
+        @media (max-width: 900px) {
+            .cart-layout { grid-template-columns: 1fr; }
+        }
+        .cart-item {
+            display: flex;
+            align-items: center;
+            padding: 1.5rem;
+            border-bottom: 1px solid var(--border-color);
+            gap: 1.5rem;
+        }
+        .cart-item:last-child { border-bottom: none; }
+        .cart-img { width: 100px; height: 100px; object-fit: contain; border-radius: 12px; background: rgba(0,0,0,0.2); flex-shrink: 0; }
+        .cart-item-details { flex-grow: 1; }
+        .cart-item-title { font-size: 1.1rem; font-weight: 600; margin-bottom: 0.5rem; }
+        .cart-item-price { font-family: 'Outfit', sans-serif; font-size: 1.1rem; color: var(--accent-color); font-weight: 600; }
+        
+        .cart-controls { display: flex; align-items: center; gap: 1rem; }
+        .quant-btn { background: var(--surface-color); border: 1px solid var(--border-color); color: var(--text-primary); width: 32px; height: 32px; border-radius: 6px; cursor: pointer; transition: 0.2s;}
+        .quant-btn:hover { background: var(--accent-color); color: #000; }
+        .remove-btn { color: var(--danger-color); background: none; border: none; cursor: pointer; font-size: 1.2rem; transition: transform 0.2s; }
+        .remove-btn:hover { transform: scale(1.1); }
+
+        .summary-card { position: sticky; top: 100px; }
+        .summary-row { display: flex; justify-content: space-between; margin-bottom: 1rem; color: var(--text-secondary); }
+        .summary-total { display: flex; justify-content: space-between; margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border-color); font-size: 1.4rem; font-family: 'Outfit', sans-serif; font-weight: 800; color: var(--text-primary); }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container nav-container">
+            <a href="index.html" class="logo outfit">NEXUS<span>.</span></a>
+            <ul class="nav-links">
+                <li><a href="index.html" class="nav-link">Home</a></li>
+                <li><a href="shop.html" class="nav-link">Shop</a></li>
+            </ul>
+            <div class="nav-actions">
+                <button id="theme-toggle" class="icon-btn"><i id="theme-icon" class="fa-solid fa-sun"></i></button>
+                <a href="login.html" id="nav-user-btn" class="icon-btn"><i class="fa-regular fa-user"></i></a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="main-content container py-4">
+        <h1 class="outfit" style="font-size: 2.5rem; margin-bottom: 0.5rem;">Your Cart</h1>
+        <p style="color: var(--text-secondary);">Review your selected gear before checkout.</p>
+        
+        <div class="cart-layout">
+            <!-- Items Area -->
+            <div>
+                <div class="glass-card" style="padding: 0;" id="cart-items-container">
+                    <div style="padding: 3rem; text-align: center;">
+                        <i class="fa-solid fa-circle-notch fa-spin fa-2x" style="color: var(--accent-color);"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Summary Area -->
+            <div>
+                <div class="glass-card summary-card">
+                    <h3 class="outfit" style="margin-bottom: 1.5rem;">Order Summary</h3>
+                    <div class="summary-row"><span>Subtotal (<span id="item-count">0</span> items)</span> <span id="subtotal-amt">$0.00</span></div>
+                    <div class="summary-row"><span>Shipping estimated</span> <span>Free</span></div>
+                    <div class="summary-row"><span>Taxes estimated</span> <span>Calculated at checkout</span></div>
+                    
+                    <div class="summary-total">
+                        <span>Total estimated</span>
+                        <span id="total-amt" style="color: var(--accent-color);">$0.00</span>
+                    </div>
+
+                    <button class="btn btn-primary" style="width: 100%; margin-top: 2rem;" id="checkout-btn">
+                        Proceed to Checkout <i class="fa-solid fa-lock" style="margin-left: 0.5rem; font-size: 0.8rem;"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="./js/theme.js"></script>
+    <script src="./js/main.js"></script>
+    <script type="module">
+        import { fetchCartItems, updateCartQuantity, removeCartItem } from './js/cart.js';
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            const container = document.getElementById('cart-items-container');
+            const itemsList = await fetchCartItems();
+            
+            async function renderCart(items) {
+                if (items.length === 0) {
+                    container.innerHTML = `
+                        <div style="padding: 4rem 2rem; text-align: center;">
+                            <i class="fa-solid fa-cart-shopping fa-3x" style="color: var(--border-color); margin-bottom: 1rem;"></i>
+                            <h3>Your cart is empty</h3>
+                            <a href="shop.html" class="btn btn-primary mt-2">Browse the Shop</a>
+                        </div>
+                    `;
+                    updateSummary(0, 0);
+                    return;
+                }
+
+                let subtotal = 0;
+                let itemCount = 0;
+
+                const html = items.map(cp => {
+                    const p = cp.products; // Joined object
+                    if(!p) return ''; // If product was deleted
+                    
+                    const totalForItem = p.price * cp.quantity;
+                    subtotal += totalForItem;
+                    itemCount += cp.quantity;
+
+                    return `
+                    <div class="cart-item">
+                        <img src="${p.image_url || 'https://via.placeholder.com/100'}" class="cart-img" alt="${p.name}">
+                        <div class="cart-item-details">
+                            <div class="cart-item-title">${p.name}</div>
+                            <div class="cart-item-price">$${parseFloat(p.price).toFixed(2)}</div>
+                        </div>
+                        <div class="cart-controls">
+                            <button class="quant-btn q-dec" data-id="${cp.id}" data-val="${cp.quantity}">-</button>
+                            <span style="font-family: 'Outfit'; font-weight: 600; width: 20px; text-align: center;">${cp.quantity}</span>
+                            <button class="quant-btn q-inc" data-id="${cp.id}" data-val="${cp.quantity}">+</button>
+                            <button class="remove-btn" data-id="${cp.id}"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    </div>`;
+                }).join('');
+
+                container.innerHTML = html;
+                updateSummary(subtotal, itemCount);
+                attachListeners();
+            }
+
+            function updateSummary(subtotal, items) {
+                document.getElementById('subtotal-amt').textContent = `$${subtotal.toFixed(2)}`;
+                document.getElementById('total-amt').textContent = `$${subtotal.toFixed(2)}`;
+                document.getElementById('item-count').textContent = items;
+            }
+
+            function attachListeners() {
+                document.querySelectorAll('.q-dec').forEach(btn => btn.addEventListener('click', async (e) => {
+                    const id = e.target.getAttribute('data-id');
+                    const val = parseInt(e.target.getAttribute('data-val'));
+                    await updateCartQuantity(id, val - 1);
+                    const newItems = await fetchCartItems();
+                    renderCart(newItems);
+                }));
+
+                document.querySelectorAll('.q-inc').forEach(btn => btn.addEventListener('click', async (e) => {
+                    const id = e.target.getAttribute('data-id');
+                    const val = parseInt(e.target.getAttribute('data-val'));
+                    await updateCartQuantity(id, val + 1);
+                    const newItems = await fetchCartItems();
+                    renderCart(newItems);
+                }));
+
+                document.querySelectorAll('.remove-btn').forEach(btn => btn.addEventListener('click', async (e) => {
+                    // Navigate up if they clicked the icon inside
+                    const target = e.target.closest('.remove-btn');
+                    const id = target.getAttribute('data-id');
+                    await removeCartItem(id);
+                    const newItems = await fetchCartItems();
+                    renderCart(newItems);
+                }));
+            }
+
+            renderCart(itemsList);
+            
+            document.getElementById('checkout-btn').addEventListener('click', () => {
+                if(itemsList.length === 0) {
+                    alert("Cart is empty.");
+                } else {
+                    alert("Proceeding to payment gateway module... (Checkout Mockup Success!)");
+                }
+            });
+        });
+    </script>
+    <script src="./js/crystal-trail.js"></script>
+</body>
+</html>
